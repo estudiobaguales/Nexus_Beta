@@ -149,6 +149,38 @@
   }
 }
 
+/* Pantalla de carga (components/loading-screen.tsx): llega en el HTML del servidor
+   pero oculta, y solo se revela si la pagina sigue cargando pasado el delay (lo fija
+   el componente en --loading-screen-delay). Funciona antes de hidratar el JS. Si el JS
+   nunca llega a quitarla, se oculta sola a los 12 s para no dejar el sitio bloqueado. */
+.loading-screen-gate {
+  visibility: hidden;
+  opacity: 0;
+  animation:
+    loading-screen-reveal 0.4s ease-out var(--loading-screen-delay, 0.7s) forwards,
+    loading-screen-timeout 0.4s ease-in 12s forwards;
+}
+@keyframes loading-screen-reveal {
+  from {
+    visibility: visible;
+    opacity: 0;
+  }
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+@keyframes loading-screen-timeout {
+  from {
+    visibility: visible;
+    opacity: 1;
+  }
+  to {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+
 /* Apertura/cierre suave de los <details> nativos (ficha de producto).
    Mejora progresiva: donde el navegador no soporta interpolate-size, o el usuario
    pide menos movimiento, el acordeon abre y cierra igual, solo que sin transicion. */
