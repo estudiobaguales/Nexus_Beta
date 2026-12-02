@@ -4,6 +4,12 @@ export const SITE_URL = "https://www.nexus-sports.cl"
 
 export const SITE_NAME = "Nexus Sports"
 
+/**
+ * Etiqueta comun de todos los productos (badge de las tarjetas y eyebrow de la ficha)
+ * mientras la tienda no abre. Para volver a mostrar el tipo de producto, dejarla en null.
+ */
+export const PRODUCT_LABEL: string | null = "Coming Soon"
+
 /** Sufijo de marca de los <title>. Definido aca para que la plantilla y los OG no se separen. */
 export const TITLE_SUFFIX = "Nexus"
 
