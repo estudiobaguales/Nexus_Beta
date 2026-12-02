@@ -1,13 +1,35 @@
 "use client"
 
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react"
+import { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore, type CSSProperties } from "react"
 import { motion, AnimatePresence } from "motion/react"
 
-/** La intro se muestra una vez por sesion de navegacion, no en cada visita a la home. */
-const INTRO_SEEN_KEY = "nexus:intro-visto"
+/**
+ * La pantalla de carga aparece solo cuando hace falta, es decir, cuando el sitio tarda.
+ *
+ * El overlay llega en el HTML del servidor pero oculto (clase .loading-screen-gate en
+ * el CSS global). Si la pagina sigue cargando pasados REVEAL_DELAY_MS, el CSS lo revela
+ * por si solo, incluso antes de que hidrate el JS. Si la carga termina antes, el overlay
+ * se desmonta sin haberse visto nunca. En navegaciones internas el documento ya esta
+ * cargado, asi que tampoco aparece.
+ */
+const REVEAL_DELAY_MS = 700 // espera antes de mostrarse; se pasa al CSS como --loading-screen-delay
+const MIN_VISIBLE_MS = 900 // una vez visible, se queda al menos esto para no parpadear
+const COMPLETE_HOLD_MS = 350 // pausa con la barra al 100% antes de salir
+const MAX_WAIT_MS = 10000 // tope: aunque algo siga cargando, el sitio se libera
 
-// useLayoutEffect avisa por consola si corre en el servidor; en SSR no hay layout que medir.
-const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
+type Status = "waiting" | "visible" | "leaving" | "gone"
+
+// "Cargado" = evento load del documento (imagenes, fuentes y scripts listos), con tope.
+function subscribeToLoad(onChange: () => void) {
+  window.addEventListener("load", onChange)
+  const cap = setTimeout(onChange, Math.max(0, MAX_WAIT_MS - performance.now()))
+  return () => {
+    window.removeEventListener("load", onChange)
+    clearTimeout(cap)
+  }
+}
+const getLoaded = () => document.readyState === "complete" || performance.now() >= MAX_WAIT_MS
+const getServerLoaded = () => false
 
 function seededRandom(seed: number) {
   let s = seed
@@ -18,23 +40,33 @@ function seededRandom(seed: number) {
 }
 
 export function LoadingScreen() {
-  // Arranca en false tanto en el servidor como en el primer render del cliente, para
-  // que no haya desajuste de hidratacion. El layout effect corre ANTES del primer
-  // pintado, asi que en una segunda visita la intro nunca llega a verse.
-  const [done, setDone] = useState(false)
+  const [status, setStatus] = useState<Status>("waiting")
+  const loaded = useSyncExternalStore(subscribeToLoad, getLoaded, getServerLoaded)
   const [progress, setProgress] = useState(0)
+  const gateRef = useRef<HTMLDivElement>(null)
+  const revealedAtRef = useRef<number | null>(null)
+  const revealed = status === "visible" || status === "leaving"
 
-  useIsomorphicLayoutEffect(() => {
-    try {
-      if (sessionStorage.getItem(INTRO_SEEN_KEY)) {
-        setDone(true)
-        return
-      }
-      sessionStorage.setItem(INTRO_SEEN_KEY, "1")
-    } catch {
-      // Modo privado o storage bloqueado: se muestra la intro, que es el default.
-    }
+  const markRevealed = useCallback(() => {
+    if (revealedAtRef.current !== null) return
+    revealedAtRef.current = performance.now()
+    setStatus((s) => (s === "waiting" ? "visible" : s))
   }, [])
+
+  // Si el JS hidrato tarde, el CSS ya pudo haber revelado el overlay: se toma tal cual.
+  useEffect(() => {
+    const el = gateRef.current
+    if (el && getComputedStyle(el).visibility === "visible") markRevealed()
+  }, [markRevealed])
+
+  useEffect(() => {
+    if (!loaded || status !== "visible") return
+    const shownFor = performance.now() - (revealedAtRef.current ?? 0)
+    const wait = Math.max(COMPLETE_HOLD_MS, MIN_VISIBLE_MS - shownFor)
+    const t = setTimeout(() => setStatus("leaving"), wait)
+    return () => clearTimeout(t)
+  }, [loaded, status])
+
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const brandRef = useRef<HTMLDivElement>(null)
   const animFrameRef = useRef<number>(0)
@@ -70,6 +102,7 @@ export function LoadingScreen() {
   }, [])
 
   useEffect(() => {
+    if (!revealed) return
     const canvas = canvasRef.current
     if (!canvas) return
     const setup = setupCanvas(canvas)
@@ -224,12 +257,12 @@ export function LoadingScreen() {
       drawShadow(bx, by)
       drawBall(bx, by)
 
-      if (rawT < 1) {
-        animFrameRef.current = requestAnimationFrame(frame)
-      } else {
-        // Animation complete -- wait a beat then dismiss
-        setTimeout(() => setDone(true), 300)
+      if (rawT >= 1) {
+        // La carga sigue: el bote vuelve a empezar desde la izquierda.
+        animStart = 0
+        trail.length = 0
       }
+      animFrameRef.current = requestAnimationFrame(frame)
     }
 
     const startDelay = setTimeout(() => {
@@ -248,28 +281,38 @@ export function LoadingScreen() {
       cancelAnimationFrame(animFrameRef.current)
       window.removeEventListener("resize", handleResize)
     }
-  }, [setupCanvas, bounceProfile])
+  }, [setupCanvas, bounceProfile, revealed])
 
-  // Progress bar synced to animation
+  // Progreso: avanza de forma asintotica mientras carga y salta al 100% al terminar.
   useEffect(() => {
-    const dur = 4200
-    const start = Date.now()
-    const interval = setInterval(() => {
-      const p = Math.min((Date.now() - start) / dur, 1)
-      setProgress(1 - Math.pow(1 - p, 2.5))
-      if (p >= 1) clearInterval(interval)
-    }, 16)
-    return () => clearInterval(interval)
-  }, [])
+    if (!revealed || loaded) return
+    const start = performance.now()
+    const id = setInterval(() => {
+      setProgress(0.9 * (1 - Math.exp(-(performance.now() - start) / 2500)))
+    }, 50)
+    return () => clearInterval(id)
+  }, [revealed, loaded])
+
+  // Cargo antes de llegar a mostrarse: se quita sin que nadie lo vea.
+  if (status === "gone" || (loaded && status === "waiting")) return null
+  const shownProgress = loaded ? 1 : progress
 
   return (
-    <AnimatePresence>
-      {!done && (
+    <div
+      ref={gateRef}
+      onAnimationStart={(e) => {
+        if (e.target === e.currentTarget && e.animationName === "loading-screen-reveal") markRevealed()
+      }}
+      className={`loading-screen-gate fixed inset-0 z-[100]${status === "leaving" ? " pointer-events-none" : ""}`}
+      style={{ "--loading-screen-delay": `${REVEAL_DELAY_MS}ms` } as CSSProperties}
+    >
+    <AnimatePresence onExitComplete={() => setStatus("gone")}>
+      {status !== "leaving" && (
         <motion.div
           key="loader"
           exit={{ opacity: 0, scale: 1.04, filter: "blur(16px)" }}
           transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0c0c0f]"
+          className="absolute inset-0 flex items-center justify-center bg-[#0c0c0f]"
         >
           <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none" />
 
@@ -280,19 +323,19 @@ export function LoadingScreen() {
                 src="/nexus-multicolor.svg"
                 alt="Nexus"
                 initial={{ clipPath: "inset(0 100% 0 0)", opacity: 0, y: 10 }}
-                animate={{ clipPath: "inset(0 0% 0 0)", opacity: 1, y: 0 }}
+                animate={revealed ? { clipPath: "inset(0 0% 0 0)", opacity: 1, y: 0 } : undefined}
                 transition={{ duration: 1.3, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
                 className="h-9 md:h-14 w-auto select-none"
               />
               <motion.div
                 initial={{ scaleX: 0 }}
-                animate={{ scaleX: 1 }}
+                animate={revealed ? { scaleX: 1 } : undefined}
                 transition={{ duration: 0.7, delay: 0.5, ease: [0.22, 1, 0.36, 1] }}
                 className="w-9 h-px bg-white/15 origin-center"
               />
               <motion.p
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 0.4 }}
+                animate={revealed ? { opacity: 0.4 } : undefined}
                 transition={{ duration: 0.7, delay: 0.7 }}
                 className="text-[9px] md:text-micro tracking-[0.35em] uppercase text-white/60 font-light select-none"
               >
@@ -302,28 +345,29 @@ export function LoadingScreen() {
 
             <motion.div
               initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
+              animate={revealed ? { opacity: 1, y: 0 } : undefined}
               transition={{ duration: 0.5, delay: 0.55 }}
               className="flex flex-col items-center gap-2.5"
             >
               <div className="w-36 h-px bg-white/[0.08] rounded-full overflow-hidden">
                 <motion.div
-                  className="h-full bg-accent rounded-full origin-left"
-                  style={{ transform: `scaleX(${progress})` }}
+                  className="h-full bg-accent rounded-full origin-left transition-transform duration-300"
+                  style={{ transform: `scaleX(${shownProgress})` }}
                 />
               </div>
               <motion.span
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 0.3 }}
+                animate={revealed ? { opacity: 0.3 } : undefined}
                 transition={{ duration: 0.4, delay: 0.8 }}
                 className="text-[8px] tracking-[0.2em] uppercase text-white/50 font-light select-none tabular-nums"
               >
-                {Math.round(progress * 100)}%
+                {Math.round(shownProgress * 100)}%
               </motion.span>
             </motion.div>
           </div>
         </motion.div>
       )}
     </AnimatePresence>
+    </div>
   )
 }
