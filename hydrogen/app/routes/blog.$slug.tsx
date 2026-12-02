@@ -1,6 +1,6 @@
-import {useLoaderData} from 'react-router';
+import {redirect, useLoaderData} from 'react-router';
 import type {Route} from './+types/blog.$slug';
-import {getBlogPost} from '@/lib/blog-data';
+import {getBlogPost, getLegacyBlogRedirect} from '@/lib/blog-data';
 import {absoluteUrl, SITE_NAME, ORG_LOGO} from '@/lib/site-config';
 import {buildMetadata, breadcrumbJsonLd, type Crumb} from '@/lib/seo';
 import {JsonLd} from '@/components/json-ld';
@@ -16,7 +16,12 @@ function crumbsFor(post: {title: string; slug: string}): Crumb[] {
 
 export function loader({params}: Route.LoaderArgs) {
   const post = getBlogPost(params.slug);
-  if (!post) throw new Response('Not found', {status: 404});
+  if (!post) {
+    // Articulos reemplazados: 301 en vez de 404.
+    const legacy = getLegacyBlogRedirect(params.slug);
+    if (legacy) throw redirect(legacy, 301);
+    throw new Response('Not found', {status: 404});
+  }
   return {slug: post.slug};
 }
 

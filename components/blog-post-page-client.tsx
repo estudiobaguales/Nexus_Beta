@@ -1,10 +1,73 @@
 "use client"
 
+import type { ReactNode } from "react"
 import Image from "next/image"
 import { Clock } from "lucide-react"
 import { SiteShell } from "@/components/site-shell"
 import { Breadcrumbs } from "@/components/breadcrumbs"
-import type { BlogPost } from "@/lib/blog-data"
+import Link from "next/link"
+import type { BlogPost, BlogBlock, BlogInline } from "@/lib/blog-data"
+
+function Inline({ parts }: { parts: BlogInline[] }) {
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (typeof part === "string") return part
+        let node: ReactNode = part.text
+        if (part.italic) node = <em>{node}</em>
+        if (part.bold) node = <strong className="font-semibold text-foreground">{node}</strong>
+        if (part.href) {
+          node = (
+            <Link href={part.href} className="text-foreground underline underline-offset-4 decoration-accent hover:text-accent transition-colors duration-300">
+              {node}
+            </Link>
+          )
+        }
+        return <span key={i}>{node}</span>
+      })}
+    </>
+  )
+}
+
+/** Cuerpo del articulo: H2/H3, parrafos y listas en el orden del documento. */
+function ArticleBody({ blocks }: { blocks: BlogBlock[] }) {
+  return (
+    <div className="text-body-lg text-muted-foreground space-y-5">
+      {blocks.map((block, i) => {
+        switch (block.type) {
+          case "h2":
+            return (
+              <h2 key={i} className="pt-6 text-2xl lg:text-3xl font-semibold tracking-[-0.02em] text-foreground leading-tight">
+                {block.text}
+              </h2>
+            )
+          case "h3":
+            return (
+              <h3 key={i} className="pt-2 text-lg lg:text-xl font-semibold tracking-[-0.01em] text-foreground leading-snug">
+                {block.text}
+              </h3>
+            )
+          case "ul":
+            return (
+              <ul key={i} className="list-disc pl-5 space-y-2 marker:text-accent">
+                {block.items.map((item, j) => (
+                  <li key={j}>
+                    <Inline parts={item} />
+                  </li>
+                ))}
+              </ul>
+            )
+          default:
+            return (
+              <p key={i}>
+                <Inline parts={block.content} />
+              </p>
+            )
+        }
+      })}
+    </div>
+  )
+}
 
 export function BlogPostPageClient({ post }: { post: BlogPost }) {
   return (
@@ -38,10 +101,7 @@ export function BlogPostPageClient({ post }: { post: BlogPost }) {
             <Image src={post.image} alt={post.title} fill priority sizes="(max-width: 820px) 100vw, 820px" className="object-cover" />
           </div>
 
-          {/* TODO: reemplazar por contenido real del articulo (Fase 7) */}
-          <div className="text-body-lg text-muted-foreground space-y-4">
-            <p>{post.excerpt}</p>
-          </div>
+          <ArticleBody blocks={post.content} />
         </div>
       </article>
     </SiteShell>

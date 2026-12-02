@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation"
+import { notFound, permanentRedirect } from "next/navigation"
 import type { Metadata } from "next"
-import { getBlogPost, getAllBlogSlugs } from "@/lib/blog-data"
+import { getBlogPost, getAllBlogSlugs, getLegacyBlogRedirect } from "@/lib/blog-data"
 import { absoluteUrl, SITE_NAME, ORG_LOGO } from "@/lib/site-config"
 import { buildMetadata, breadcrumbJsonLd, type Crumb } from "@/lib/seo"
 import { JsonLd } from "@/components/json-ld"
@@ -44,7 +44,12 @@ export default async function BlogPostPage({
 }) {
   const { slug } = await params
   const post = getBlogPost(slug)
-  if (!post) notFound()
+  if (!post) {
+    // Articulos reemplazados: redireccion permanente en vez de 404.
+    const legacy = getLegacyBlogRedirect(slug)
+    if (legacy) permanentRedirect(legacy)
+    notFound()
+  }
 
   const articleJsonLd = {
     "@context": "https://schema.org",
