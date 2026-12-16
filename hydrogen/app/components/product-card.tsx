@@ -9,6 +9,7 @@ import type { Product } from "@/lib/shopify/types"
 import { useCart } from "@/components/cart/cart-context"
 import { getFirstAvailableVariant } from "@/lib/shopify/utils"
 import { cn } from "@/lib/utils"
+import { PRODUCT_LABEL } from "@/lib/site-config"
 
 /**
  * `default` es la card de las grillas de catalogo (/productos, /categoria).
@@ -37,6 +38,7 @@ export function ProductCard({
 
   const featured = size === "featured"
   const DetailIcon = featured ? ArrowUpRight : ArrowRight
+  const href = `/productos/${product.handle}`
 
   return (
     <motion.div
@@ -76,12 +78,16 @@ export function ProductCard({
             featured ? "from-foreground/55" : "from-foreground/60",
           )}
         />
+        {/* Toda la foto lleva a la ficha. Es un duplicado del link del titulo, asi que
+            queda fuera del tab y de los lectores de pantalla. Los botones de abajo
+            quedan por encima y siguen funcionando. */}
+        <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0" />
         <motion.div
           initial={false}
           animate={{ opacity: hovered ? 1 : 0, y: hovered ? 0 : 10 }}
           transition={{ duration: 0.25 }}
           className={cn(
-            "absolute inset-x-0 bottom-0 flex",
+            "absolute inset-x-0 bottom-0 flex pointer-events-none [&>*]:pointer-events-auto",
             featured ? "p-5 gap-2.5" : "p-4 gap-2",
           )}
         >
@@ -100,7 +106,7 @@ export function ProductCard({
             {availableVariant ? (featured ? "Agregar al carrito" : "Agregar") : "Agotado"}
           </button>
           <Link
-            href={`/productos/${product.handle}`}
+            href={href}
             aria-label={`Ver detalle de ${product.title}`}
             className={cn(
               "flex items-center justify-center rounded-xl bg-background/20 backdrop-blur-sm border text-background hover:bg-background/30 transition-colors",
@@ -110,18 +116,18 @@ export function ProductCard({
             <DetailIcon className="w-4 h-4" strokeWidth={1.5} />
           </Link>
         </motion.div>
-        <div className={cn("absolute", featured ? "top-4 left-4" : "top-3 left-3")}>
+        <div className={cn("absolute pointer-events-none", featured ? "top-4 left-4" : "top-3 left-3")}>
           <span
             className={cn(
               "text-micro tracking-[0.1em] uppercase bg-background/90 backdrop-blur-sm text-foreground rounded-full font-medium",
               featured ? "px-3 py-1.5" : "px-2.5 py-1",
             )}
           >
-            {product.productType || "Producto"}
+            {PRODUCT_LABEL ?? (product.productType || "Producto")}
           </span>
         </div>
       </div>
-      <div className="flex items-start justify-between gap-3">
+      <Link href={href} className="flex items-start justify-between gap-3">
         <div className={cn("flex flex-col", featured && "gap-1")}>
           <h3
             className={cn(
@@ -148,7 +154,7 @@ export function ProductCard({
         >
           ${price.toLocaleString("es-CL")}
         </span>
-      </div>
+      </Link>
     </motion.div>
   )
 }

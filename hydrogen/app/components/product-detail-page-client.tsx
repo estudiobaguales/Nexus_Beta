@@ -14,6 +14,7 @@ import { ProductInfo } from "@/components/sections/product-info"
 import { RelatedArticles } from "@/components/sections/related-articles"
 import { RelatedProducts } from "@/components/sections/related-products"
 import { getFirstAvailableVariant } from "@/lib/shopify/utils"
+import { PRODUCT_LABEL } from "@/lib/site-config"
 
 export function ProductDetailPageClient({
   product,
@@ -85,9 +86,9 @@ export function ProductDetailPageClient({
           </div>
 
           <div className="flex flex-col">
-            {product.productType && (
+            {(PRODUCT_LABEL ?? product.productType) && (
               <span className="text-eyebrow tracking-[0.1em] uppercase text-accent font-medium mb-3">
-                {product.productType}
+                {PRODUCT_LABEL ?? product.productType}
               </span>
             )}
             <h1 className="text-subsection font-semibold tracking-[-0.03em] text-foreground">
