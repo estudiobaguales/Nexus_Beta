@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-lTuChwRC.js";var t=e();function n(e){return JSON.stringify(e).replace(/</g,`\\u003c`)}function r({data:e}){return(0,t.jsx)(t.Fragment,{children:(Array.isArray(e)?e:[e]).filter(Boolean).map((e,r)=>(0,t.jsx)(`script`,{type:`application/ld+json`,dangerouslySetInnerHTML:{__html:n(e)}},r))})}export{r as t};
